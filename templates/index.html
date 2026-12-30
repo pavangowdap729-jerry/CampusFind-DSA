@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFind — DSA Lost &amp; Found System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>CampusFind</h1>
+        <p class="subtitle">Chanakya University · DSA-Based Campus Lost &amp; Found</p>
+      </div>
+      <div class="auth-controls">
+        <span id="reviewerBadge" class="badge {% if is_reviewer %}badge-found{% else %}badge-muted{% endif %}">
+          {% if is_reviewer %}Reviewer Signed In{% else %}Public View{% endif %}
+        </span>
+        <button id="reviewerToggleBtn" class="btn btn-outline btn-sm">
+          {% if is_reviewer %}Sign Out{% else %}Reviewer Login{% endif %}
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <section class="stats-grid" id="statsGrid">
+      <div class="stat-card"><span class="stat-label">Active Records (Linked List)</span><strong id="statTotal">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Lost Reports</span><strong id="statLost">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Found Reports</span><strong id="statFound">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Pending Claims (FIFO Queue)</span><strong id="statClaims">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Undo Stack (LIFO)</span><strong id="statUndo">—</strong></div>
+    </section>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="records">F1 Records</button>
+      <button class="tab" data-tab="search">F2 Search</button>
+      <button class="tab" data-tab="sort">F3 Sort</button>
+      <button class="tab" data-tab="matches">F4 Matches</button>
+      <button class="tab" data-tab="claims">F5 Claims</button>
+      <button class="tab" data-tab="undo">F6 Undo</button>
+      <button class="tab" data-tab="perf">F7 Performance</button>
+    </nav>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <section id="tab-records" class="panel active">
+      <div class="panel-header">
+        <div>
+          <h2>F1. Report &amp; Manage Items</h2>
+          <p class="muted">Active records are managed by a custom <strong>Singly Linked List</strong> synced with SQLite.</p>
+        </div>
+        <div class="filter-group">
+          <select id="filterType"><option value="">All Types</option><option value="lost">Lost Only</option><option value="found">Found Only</option></select>
+          <button class="btn btn-primary" id="openReportBtn">+ Report Item</button>
+        </div>
+      </div>
+      <form id="itemForm" class="card form-grid hidden">
+        <input type="hidden" id="editItemId" />
+        <h3 id="formTitle">Report Lost or Found Item</h3>
+        <div class="grid-2">
+          <label>Report Type <select id="itemType" required><option value="lost">Lost</option><option value="found">Found</option></select></label>
+          <label>Item Name <input type="text" id="itemName" placeholder="e.g., Blue Milton Water Bottle" required /></label>
+          <label>Category <select id="itemCategory" required>{% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}</select></label>
+          <label>Location <select id="itemLocation" required>{% for loc in locations %}<option value="{{ loc }}">{{ loc }}</option>{% endfor %}</select></label>
+          <label>Date <input type="date" id="itemDate" required /></label>
+          <label>Description <input type="text" id="itemDesc" placeholder="Color, brand, identifying mark" required /></label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save Record</button>
+          <button type="button" class="btn btn-outline" id="cancelFormBtn">Cancel</button>
+        </div>
+      </form>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>ID</th><th>Item</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="itemsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="tab-search" class="panel">
+      <h2>F2. Search Items — Linear Search &amp; Hash Table</h2>
+      <p class="muted">Compare sequential <strong>O(n) Linear Search</strong> against <strong>O(1)-avg Chained Hash Table</strong> exact lookup by ID or normalized name.</p>
+      <form id="searchForm" class="card search-bar">
+        <input type="text" id="searchQuery" placeholder="Enter item name, category, or exact ID (e.g., CF-0001)" required />
+        <select id="searchMode">
+          <option value="linear_name">Linear Search — Name (contains)</option>
+          <option value="linear_category">Linear Search — Category</option>
+          <option value="hash_id">Hash Table — Exact ID</option>
+          <option value="hash_name">Hash Table — Exact Normalized Name</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Search</button>
+      </form>
+      <div id="searchMetrics" class="metrics-box hidden"></div>
+      <div id="searchResults" class="card-list"></div>
+    </section>
+    <section id="tab-sort" class="panel">
+      <h2>F3. Sort Items — Bubble Sort vs Insertion Sort</h2>
+      <p class="muted">Both algorithms are run from scratch on the exact same linked-list snapshot to compare comparisons, swaps/shifts, and time.</p>
+      <div class="card search-bar">
+        <select id="sortBy"><option value="name">Sort by Item Name</option><option value="date">Sort by Date</option></select>
+        <select id="sortOrder"><option value="asc">Ascending</option><option value="desc">Descending</option></select>
+        <button id="runSortBtn" class="btn btn-primary">Run &amp; Compare Both</button>
+      </div>
+      <div id="sortComparison" class="compare-grid"></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>ID</th><th>Item Name</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th></tr></thead>
+          <tbody id="sortTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="tab-matches" class="panel">
+      <h2>F4. Potential Match Suggestions — Category Hash Table</h2>
+      <p class="muted">Select a lost item to retrieve found candidates from the same category bucket and rank them by name, location, and date rules.</p>
+      <div class="card search-bar">
+        <select id="matchLostSelect"></select>
+        <button id="findMatchesBtn" class="btn btn-primary">Find Potential Matches</button>
+      </div>
+      <div id="matchMeta" class="metrics-box hidden"></div>
+      <div id="matchResults" class="card-list"></div>
+    </section>
+    <section id="tab-claims" class="panel">
+      <h2>F5. Claim Requests — FIFO Queue</h2>
+      <p class="muted">Pending claims are processed strictly First-In, First-Out. Verification notes stay private unless signed in as reviewer.</p>
+      <form id="claimForm" class="card form-grid">
+        <h3>Submit a Claim for a Found Item</h3>
+        <div class="grid-3">
+          <label>Found Item <select id="claimItemSelect" required></select></label>
+          <label>Claimant Label (non-personal demo ID) <input type="text" id="claimantLabel" placeholder="e.g., Student D (Batch 2024)" required /></label>
+          <label>Identifying Detail (private) <input type="text" id="claimNote" placeholder="Scratch, sticker, or serial detail" required /></label>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary">Enqueue Claim (FIFO)</button></div>
+      </form>
+      <div class="card">
+        <div class="panel-header">
+          <h3>Pending Claim Queue (Front = Next to Process)</h3>
+          <div class="filter-group" id="reviewerActions">
+            <input type="text" id="reviewerNote" placeholder="Reviewer verification note (optional)" class="hidden" />
+            <button class="btn btn-success btn-sm hidden" id="approveNextBtn">Approve Front</button>
+            <button class="btn btn-danger btn-sm hidden" id="rejectNextBtn">Reject Front</button>
+          </div>
+        </div>
+        <div id="claimQueueList" class="card-list"></div>
+      </div>
+      <div class="card"><h3>Processed Claims History</h3><div id="claimHistoryList" class="card-list"></div></div>
+    </section>
+    <section id="tab-undo" class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>F6. Undo Recently Deleted Records — LIFO Stack</h2>
+          <p class="muted">Deleted items are pushed onto a custom <strong>Stack</strong>. Restoring pops the most recent deletion and re-indexes it everywhere.</p>
+        </div>
+        <button id="undoBtn" class="btn btn-primary">Pop &amp; Restore Latest (LIFO)</button>
+      </div>
+      <div id="undoStackList" class="card-list"></div>
+    </section>
+    <section id="tab-perf" class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>F7. Performance Comparison (n = 50, 100, 500)</h2>
+          <p class="muted">Empirical measurements from synthetic benchmarks compared against theoretical Big-O complexity.</p>
+        </div>
+        <button id="refreshBenchBtn" class="btn btn-outline">Re-run Benchmarks</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Algorithm</th><th>n = 50 (comps / ms)</th><th>n = 100 (comps / ms)</th><th>n = 500 (comps / ms)</th><th>Theoretical Complexity</th></tr></thead>
+          <tbody id="perfTableBody"></tbody>
+        </table>
+      </div>
+      <div class="card" id="hashStatsCard"></div>
+    </section>
+  </main>
+  <div id="pinModal" class="modal hidden">
+    <div class="modal-content card">
+      <h3>Private Reviewer Sign-In</h3>
+      <p class="muted">Reviewer verification keeps claim details private in public demos. (Demo PIN configured via <code>REVIEWER_PIN</code> env var.)</p>
+      <input type="password" id="pinInput" placeholder="Enter Reviewer PIN" />
+      <div class="form-actions">
+        <button id="pinSubmitBtn" class="btn btn-primary">Sign In</button>
+        <button id="pinCancelBtn" class="btn btn-outline">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <footer class="footer container">
+    <p>CampusFind · Built from scratch with Linked List, Chained Hash Table, FIFO Queue, LIFO Stack, Linear Search, Bubble Sort &amp; Insertion Sort.</p>
+  </footer>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
